@@ -231,6 +231,10 @@ static void installMisc(void) {
         CGPoint offset = ((CGPoint (*)(id, SEL))objc_msgSend)(self, sel_registerName("contentOffset"));
         ((void (*)(id, SEL, CGPoint, BOOL))objc_msgSend)(self, sel_registerName("setContentOffset:animated:"), offset, NO);
     }, "v@:", NO);
+    add("UITabBarController", "isTabBarHidden", ^BOOL(id self) {
+        id bar = ((id (*)(id, SEL))objc_msgSend)(self, sel_registerName("tabBar"));
+        return ((BOOL (*)(id, SEL))objc_msgSend)(bar, sel_registerName("isHidden"));
+    }, "B@:", NO);
     add("UITabBarController", "setTabBarHidden:animated:", ^(id self, BOOL hidden, BOOL animated) {
         id bar = ((id (*)(id, SEL))objc_msgSend)(self, sel_registerName("tabBar"));
         ((void (*)(id, SEL, BOOL))objc_msgSend)(bar, sel_registerName("setHidden:"), hidden);
