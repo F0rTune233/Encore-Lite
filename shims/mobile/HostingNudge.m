@@ -31,6 +31,12 @@ __attribute__((constructor)) static void observeWindows(void) {
 // The graphs (SwiftUI.ViewGraph) whose views a pass is for.
 typedef struct { const void *graphs[32]; unsigned count; BOOL all; } Targets;
 
+// SwiftUI's own hosting views, and those of a UIHostingConfiguration (UIHostingContentView).
+static BOOL isHosting(UIView *view) {
+    const char *name = object_getClassName(view);
+    return strstr(name, "HostingView") || strstr(name, "UIHostingContentView");
+}
+
 // A hosting view holds its graph in a stored property. YES also for one that keeps it elsewhere.
 static BOOL isTarget(UIView *view, const Targets *targets) {
     if (targets->all) return YES;
@@ -51,13 +57,13 @@ static BOOL isTarget(UIView *view, const Targets *targets) {
 
 static void markHostingViews(UIView *view, const Targets *targets, int depth) {
     if (depth > 128) return;
-    if (strstr(object_getClassName(view), "HostingView") && isTarget(view, targets)) [view setNeedsLayout];
+    if (isHosting(view) && isTarget(view, targets)) [view setNeedsLayout];
     for (UIView *child in view.subviews) markHostingViews(child, targets, depth + 1);
 }
 
 static BOOL isShown(UIView *view, const Targets *targets, int depth) {
     if (depth > 128) return NO;
-    if (strstr(object_getClassName(view), "HostingView") && isTarget(view, targets)) return YES;
+    if (isHosting(view) && isTarget(view, targets)) return YES;
     for (UIView *child in view.subviews) if (isShown(child, targets, depth + 1)) return YES;
     return NO;
 }
