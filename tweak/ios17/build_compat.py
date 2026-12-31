@@ -196,8 +196,13 @@ FORCED += ['_$s9SwiftData6SchemaC16PropertyMetadataV4name7keypath12defaultValue8
 # Bank data, which FinanceKit has since iOS 17.4 (compat/Finance17.c).
 FORCED += ['_$s10FinanceKit0A5StoreC15isDataAvailableySbAC0E4TypeOFZ']
 # What our own function replaces although the system has one, which it calls itself (scripts/compat_symbols.py, shims/mobile/SystemGesture.c).
-REPLACED = {'_$s7SwiftUI4ViewPAAE25encoreHighPriorityGesture_9includingQrqd___AA0G4MaskVtAA0G0Rd__lF' + end:
-            '_$s7SwiftUI4ViewPAAE19highPriorityGesture_9includingQrqd___AA0F4MaskVtAA0F0Rd__lF' + end for end in ('', 'QOMQ')}
+REPLACED = {
+    **{'_$s7SwiftUI4ViewPAAE25encoreHighPriorityGesture_9includingQrqd___AA0G4MaskVtAA0G0Rd__lF' + end:
+       '_$s7SwiftUI4ViewPAAE19highPriorityGesture_9includingQrqd___AA0F4MaskVtAA0F0Rd__lF' + end for end in ('', 'QOMQ')},
+    # iOS 17.0-17.3's SwiftUI.Spring.update omits the initial value when writing `value` back.
+    '_$s7SwiftUI6SpringVAAE12encoreUpdate5value8velocity6target9deltaTimeyxz_xzxSdtAA16VectorArithmeticRzlF':
+        '_$s7SwiftUI6SpringV6update5value8velocity6target9deltaTimeyxz_xzxSdtAA16VectorArithmeticRzlF',
+}
 # The same for functions of the runtime and SwiftUI that have Apple's name in our sources, and those the patcher renames calls to.
 OWN = ['_swift_task_isCurrentExecutor', '_swift_task_localValuePush', '_swift_task_localValuePop',
        '_$ss9TaskLocalC9withValue_9operation4file4lineqd__x_qd__yKXESSSutKlF', '_$ss9TaskLocalC9withValue_9operation4file4lineqd__x_qd__yYaKXESSSutYaKlF',
