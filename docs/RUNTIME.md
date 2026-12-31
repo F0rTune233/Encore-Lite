@@ -838,6 +838,12 @@ In the patcher:
   `NavigationStack` puts a counter into it that rises each time its root is made anew. `UIHostingView.updateEnvironment()` then writes an environment that is compared by its pointer only, so each pass starts the
   next. Answering "nothing changed" for a difference in that counter alone does not end it, nor does a constant `dismiss`.
 
+## After 0.6.11
+
+- **Icons and colors by resource** (`shims/resources/uikit_wrappers.swift`). `UIImage(resource:)` and `UIColor(resource:)` return the object they found. They used to make a
+  new one from its `cgImage` or `cgColor`, which dropped that an icon is a template and that a color has a dark version: ChatGPT's menu button in Dot was black in dark mode.
+  `scripts/test_resource_images.sh` checks both on a phone.
+
 ## What 0.6.10 adds, from the reports after 0.6.9
 
 - **iOS 15: `Dictionary.encode(to:)`** is given its key's `Hashable` table in x5, and the system's own function does not use it. Its only caller there leaves x5 as it was, so 0.6.9's replacement built the
