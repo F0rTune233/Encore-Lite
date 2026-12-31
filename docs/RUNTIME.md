@@ -831,6 +831,8 @@ In the patcher:
 - **From pull request 223 by boy00720:** `Observations.Iterator.next()`, `Spring.update` on iOS 17.0 to 17.3 (Apple's forgets the start value), taps through views that only measure something, and getters of
   `UIUpdateInfo` and the tab bar.
 - **`writingDirection(strategy:)`** of iOS 26 now also for iOS 15 and 16.
+- **No `+initialize` while an app is loaded** (`add_missing` in `Traits.h`): `class_getInstanceMethod` starts a class when it does not find the method. In Alibaba that asked for the screen, which waited for another
+  thread, and that one waited for the loader: the app hung until iOS ended it (issue 351). The method lists are read instead (`tests/mobile/AddMissing.m`).
 - **SpringBoard:** opens apps that `encore-patch` signed also where AppSync Unified does not do it (commit from pull request 239 by shinanyan; issue 296). Only apps in its own list, by path.
 - **Not solved: an endless layout** on iOS 16 when a page is pushed (3x3, issue 45) or right at the start (Apartments). SwiftUI hands its environment to child controllers inside the `UITraitCollection`, and a
   `NavigationStack` puts a counter into it that rises each time its root is made anew. `UIHostingView.updateEnvironment()` then writes an environment that is compared by its pointer only, so each pass starts the
