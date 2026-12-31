@@ -1,5 +1,5 @@
 #!/bin/bash
-# test_resource_images.sh PHONE_HELPER [EncoreApps16.dylib]: UIImage(resource:) and UIColor(resource:) on an iPhone with iOS 16.
+# test_resource_images.sh PHONE_HELPER [EncoreApps16.dylib]: UIImage(resource:) and UIColor(resource:) on an iPhone with iOS 16, or iOS 15 with its library.
 # PHONE_HELPER runs its argument as a root command on the phone. The catalog is made here: an icon marked as a template, a color with a dark version.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,7 +19,7 @@ echo '{"colors":[{'"$(tone 0.1)"'},{"appearances":[{"appearance":"luminosity","v
 xcrun --sdk iphoneos actool "$work/A.xcassets" --compile "$work/R.bundle" --platform iphoneos --minimum-deployment-target 16.0 --target-device iphone > /dev/null
 echo '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.encore.resources</string></dict></plist>' > "$work/R.bundle/Info.plist"
 
-swift=(xcrun --sdk iphoneos swiftc -target arm64-apple-ios17.0 -parse-as-library -O -Xfrontend -disable-concrete-type-metadata-mangled-name-accessors)
+swift=(xcrun --sdk iphoneos swiftc -target arm64-apple-ios15.0 -Xfrontend -disable-availability-checking -parse-as-library -O -Xfrontend -disable-concrete-type-metadata-mangled-name-accessors)
 "${swift[@]}" -emit-object "$root/tests/mobile/ResourceImages.swift" -module-name Client -o "$work/client.o"
 # The names an adapted app takes from the library, and only those.
 names=$(nm -ju "$work/client.o" | grep -E 'DeveloperToolsSupport' | sort -u | paste -sd, - | sed 's/,/, /g')
@@ -28,6 +28,6 @@ printf -- "--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-ios ]\ninstall-name: 
 "${swift[@]}" "$work/client.o" "$work/lib.tbd" -o "$work/client"
 cp "$lib" "$work/EncoreApps16.dylib"
 if command -v ldid > /dev/null; then ldid -S "$work/client" "$work/EncoreApps16.dylib"; else codesign -fs - "$work/client" "$work/EncoreApps16.dylib"; fi
-dest=$("$phone" 'mktemp -d /usr/local/bin/encore-resources.XXXXXXXX')
-case $dest in /usr/local/bin/encore-resources.????????) ;; *) echo "Invalid device path"; exit 1 ;; esac
+dest=$("$phone" 'd=/var/jb/usr/local/bin; [ -d $d ] || d=/usr/local/bin; mktemp -d $d/encore-resources.XXXXXXXX')
+case $dest in /usr/local/bin/encore-resources.???????? | /var/jb/usr/local/bin/encore-resources.????????) ;; *) echo "Invalid device path"; exit 1 ;; esac
 COPYFILE_DISABLE=1 tar cf - --no-xattrs -C "$work" client EncoreApps16.dylib R.bundle | "$phone" "cd '$dest' && tar xf - 2>/dev/null; ./client '$dest/R.bundle' icon tone 2>&1 | grep -v '^objc'; r=\${pipestatus[1]:-\${PIPESTATUS[0]:-1}}; rm -rf '$dest'; exit \$r"
