@@ -9,9 +9,9 @@
 // iOS 16's hosting view evaluates the invalidated graph in layoutSubviews, so
 // ask the hosting view of that graph for a layout pass, and only that one: an app
 // has one for each cell of a list, and ChatGPT's menus lagged while every change
-// laid all of them out five times. Calls are coalesced to one per run loop turn,
-// repeated because the first update can be swallowed. ObservationRegistrar.swift
-// asks again for a view that has still not read its model.
+// laid all of them out five times. Calls are coalesced to one per run loop turn. The first
+// update can be swallowed: ObservationRegistrar.swift asks again for a view that has still
+// not read its model, and only for that. Without a graph to name, all views get three passes.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <string.h>
@@ -97,7 +97,7 @@ void encoreNudgeHostingViews(const void *graph) {
     static const int delays[slots] = {0, 80, 320};
     static Targets waiting[slots];
     static BOOL pending[slots];
-    for (unsigned slot = 0; slot < slots; slot++) {
+    for (unsigned slot = 0; slot < (graph ? 1 : slots); slot++) {
         Targets *targets = &waiting[slot];
         BOOL known = NO;
         for (unsigned i = 0; i < targets->count; i++) known |= targets->graphs[i] == graph;

@@ -847,6 +847,10 @@ In the patcher:
   iOS 26. Older systems show nothing there, by its own choice; the blur is an addition of ours, between the list and the header. Without the app's list class it does nothing.
 - **`performPrimaryAction`** (`shims/common/PrimaryAction.h`) opens the menu of a control that shows one as its primary action. It only sent the control's event before, and ChatGPT's
   row Settings > General > Start screen did nothing.
+- **UIKit representables and `@Observable`** (`ObservationRegistrar.swift`, `RepresentableTracking.swift`). SwiftUI does not run `updateUIView` again for an invalidated attribute, so a
+  representable never answered a refresh: four refreshes and then `encoreWindowChange`, which makes the content of the window anew, after changes that ChatGPT's side menu or text field
+  had read. What an update reads is left to `trackUpdate`, and what was read when the view was made repeats the update once. A refresh of a known graph gets one layout pass instead of
+  three; the registrar asks again for a reader that has not read. `scripts/test_representable_observed.sh`; `local/sixs/outside/count.m` counts layouts, refreshes and rebuilds in an app.
 
 ## What 0.6.10 adds, from the reports after 0.6.9
 
