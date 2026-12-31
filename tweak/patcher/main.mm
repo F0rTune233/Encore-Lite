@@ -581,8 +581,9 @@ static void keep(Change &c, NSString *folder) {
     writeFile(c.stored, c.data.data(), c.data.size(), nullptr); Bytes().swap(c.data);
 }
 
-// The programs of an app and every library in it that they load by themselves, directly or through another. The others are only loaded when the
-// app asks for them: one of ChatGPT's 400 is, for a feature few have, and an iPhone 8 could not decrypt it (issue 154).
+// The program of an app and every library in it that it loads by itself, directly or through another. The others are only loaded when the
+// app asks for them: one of ChatGPT's 400 is, for a feature few have, and an iPhone 8 could not decrypt it (issue 154). Or only an extension
+// loads them, like Google's for sharing: the app opens without it (issue 350).
 static std::set<std::string> loadedAtLaunch(NSString *app) {
     std::map<std::string, std::vector<std::string>> loads, named; std::vector<std::string> next;
     for (NSString *rel in filesBelow(app)) @autoreleasepool {
@@ -595,7 +596,7 @@ static std::set<std::string> loadedAtLaunch(NSString *app) {
         const std::string name = rel.UTF8String; uint32_t kind = 0; if (read) memcpy(&kind, d.data() + 12, 4);
         if (read) loads[name] = encore_loads(d);
         named[rel.lastPathComponent.UTF8String].push_back(name);
-        if (!read || kind == 2) next.push_back(name);       // MH_EXECUTE: the app itself and its extensions
+        if ((!read || kind == 2) && name.find(".appex/") == std::string::npos) next.push_back(name);       // MH_EXECUTE
     }
     std::set<std::string> out(next.begin(), next.end());
     while (!next.empty()) {

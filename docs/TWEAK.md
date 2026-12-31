@@ -116,7 +116,8 @@ exception: an asynchronous function that was missing got a stand-in under anothe
 new library has it, as `Observations` of iOS 26 in 0.6.0, the app is patched again from the App Store's files (`gainsFromOriginals` in `main.mm`). An app that was adapted from a Mac against `EncoreApps16` stops working then, because the library belongs to the package.
 
 A library that stays encrypted only stops an app that loads it at launch. One that is loaded when the app asks for it is left as it is, and what needs it
-does not work (`loadedAtLaunch` in `main.mm`, issue 154: one of ChatGPT's, on an iPhone 8).
+does not work (`loadedAtLaunch` in `main.mm`, issue 154: one of ChatGPT's, on an iPhone 8). The same goes for one that only an
+extension loads: Google's for sharing stopped the whole app (issue 350).
 
 On a rootless jailbreak the state folder is in root's home folder, and on some phones the control app is not let in there: it said "Looking for apps" and
 nothing else (issue 143). The lists are in `/var/jb/var/lib/encore-lite` as well since 0.5.6, and the app reads them there if it has to. Export Logs says what
