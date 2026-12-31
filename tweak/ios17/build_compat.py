@@ -62,6 +62,7 @@ MODULES = [
     ('EncoreAppIntentsAdditions', ['missing/frameworks/AppIntents.swift'], 'AppIntents', []),
     ('EncoreAppShortcuts', ['missing/frameworks/AppShortcuts.swift'], 'AppIntents', []),
     ('EncoreCameraCapture', ['missing/frameworks/CameraCapture.swift'], '_AVKit_SwiftUI', []),
+    ('EncoreGameControllerEvents', ['missing/frameworks/GameControllerEvents.swift'], '_GameController_SwiftUI', []),
     ('EncoreLockedCamera', ['missing/frameworks/LockedCamera.swift'], 'LockedCameraCapture', []),
     ('EncoreExportStates', ['missing/frameworks/ExportStates.swift'], 'AVFoundation', []),
     ('EncoreTranslationSeam', ['missing/frameworks/Translation.swift'], 'Translation', []),
@@ -177,7 +178,7 @@ CSOURCES = ['mobile/LocalAuthPolicy.m', 'mobile/ControlTaps.m', 'mobile/SymbolNa
             'missing/small/ToolPicker.m', 'mobile/AsyncIteratorThunk.s', 'mobile/AsyncIteratorThunkSize.c', '../tweak/ios17/compat/AssociatedWitness17.c', 'mobile/NewerConstants.m', 'mobile/NewerFunctions.m',
             'mobile/MissingFunctions.c', 'mobile/MissingFunctionThunks.s', 'mobile/MissingData.c', 'mobile/MissingClasses.m', 'missing/frameworks/Smaller.c',
             'missing/runtime/Descriptors.s', 'runtime/compat.c', 'missing/uikit/UIKitClasses.m', 'missing/uikit/ServiceClasses.m', 'missing/uikit/AVClasses.m',
-            'mobile/HealthTypes.m', 'missing/frameworks/VisionBridge.m', 'missing/runtime/ExecutorWitness.c', 'mobile/OSVersion.m', 'mobile/UIKitSelectors.m', 'mobile/AppSelectorGaps.m', '../tweak/ios17/compat/WebCallback.m', '../tweak/ios17/compat/Traits17.m', '../tweak/ios17/compat/SearchTab17.m', '../tweak/ios17/compat/Resolvers17.s', '../tweak/ios17/compat/StaticArrays17.c', '../tweak/ios17/compat/Descriptors17.s', '../tweak/ios17/compat/ModelContainer17.s', '../tweak/ios17/compat/Finance17.c', '../tweak/ios17/compat/Encore17.c']
+            'mobile/HealthTypes.m', 'missing/frameworks/VisionBridge.m', 'missing/frameworks/GameControllerInteraction.m', 'missing/runtime/ExecutorWitness.c', 'mobile/OSVersion.m', 'mobile/UIKitSelectors.m', 'mobile/AppSelectorGaps.m', '../tweak/ios17/compat/WebCallback.m', '../tweak/ios17/compat/Traits17.m', '../tweak/ios17/compat/SearchTab17.m', '../tweak/ios17/compat/Resolvers17.s', '../tweak/ios17/compat/StaticArrays17.c', '../tweak/ios17/compat/Descriptors17.s', '../tweak/ios17/compat/ModelContainer17.s', '../tweak/ios17/compat/Finance17.c', '../tweak/ios17/compat/Encore17.c']
 # Linked whatever is wanted: they work by themselves.
 ALWAYS = ['TypeNames17', '../tweak/ios17/compat/SwiftDataSystem.c', 'mobile/HookNotice.c', 'mobile/KernelGuards.c', 'mobile/MissingFunctions.c', 'mobile/MissingData.c', 'mobile/MissingClasses.m', 'runtime/compat.c', '../tweak/ios17/compat/AssociatedWitness17.c', 'mobile/AsyncIteratorThunk.s',
           'mobile/AsyncIteratorThunkSize.c', 'mobile/MissingFunctionThunks.s', 'mobile/UIKitSelectors.m', 'mobile/AppSelectorGaps.m', 'mobile/OSVersion.m',

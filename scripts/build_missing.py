@@ -493,7 +493,7 @@ def compile_objects(work, modern=False, ios15=False):
        extra=('-import-objc-header', str(SRC / 'frameworks/AuthenticationServices.h')))
     if not modern:
         framework_sources = [('Charts', 'Charts', cat), ('ChartsScroll', 'Charts', cat), ('ChartsPlots', 'Charts', cat), ('AppShortcuts', 'AppIntents', cat),
-                             ('CameraCapture', '_AVKit_SwiftUI', cat), ('LockedCamera', 'LockedCameraCapture', desk), ('ExportStates', 'AVFoundation', cat), ('GenericResults', 'WidgetKit', cat),
+                             ('CameraCapture', '_AVKit_SwiftUI', cat), ('GameControllerEvents', '_GameController_SwiftUI', cat), ('LockedCamera', 'LockedCameraCapture', desk), ('ExportStates', 'AVFoundation', cat), ('GenericResults', 'WidgetKit', cat),
                              ('PhotosPicker', 'PhotosUI', cat), ('FoundationText', 'Foundation', desk), ('FoundationMore', 'Foundation', desk), ('Recurrence', 'Foundation', desk)]
         if ios15:
             framework_sources = [e for e in framework_sources if e[0] not in ('Charts', 'ChartsScroll', 'ChartsPlots', 'AppShortcuts')]
@@ -507,7 +507,7 @@ def compile_objects(work, modern=False, ios15=False):
         c('frameworks/LockedCameraCases.s')
     if modern or not ios15:
         sw('EncoreAppIntentsAdditions', ['frameworks/AppIntents.swift'], 'AppIntents.o', 'AppIntents')
-    for source in ('VisionBridge.m', 'RoomPlanView.c', 'AuthenticationServicesCompat.m'):
+    for source in ('VisionBridge.m', 'RoomPlanView.c', 'AuthenticationServicesCompat.m', 'GameControllerInteraction.m'):
         c('frameworks/' + source, arc=True)
     c('frameworks/RoomPlan.s', name='RoomPlanAliases.o')
     if modern or not ios15:
