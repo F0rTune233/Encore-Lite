@@ -843,6 +843,8 @@ In the patcher:
 - **Icons and colors by resource** (`shims/resources/uikit_wrappers.swift`). `UIImage(resource:)` and `UIColor(resource:)` return the object they found. They used to make a
   new one from its `cgImage` or `cgColor`, which dropped that an icon is a template and that a color has a dark version: ChatGPT's menu button in Dot was black in dark mode.
   `scripts/test_resource_images.sh` checks both on a phone.
+- **ChatGPT: a blur behind Dot's header** (`TopEdgeBlur.m`). ChatGPT hides the bar's background in a chat with one other member, and asks for a soft `topEdgeEffect` only on
+  iOS 26. Older systems show nothing there, by its own choice; the blur is an addition of ours, between the list and the header. Without the app's list class it does nothing.
 
 ## What 0.6.10 adds, from the reports after 0.6.9
 
