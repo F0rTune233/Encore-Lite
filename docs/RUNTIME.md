@@ -105,6 +105,13 @@ ones, so such apps cannot run on this phone.
   (`TraitObserver.m`), next to the Swift spellings.
   They are called only when one of the traits asked for changed: every sheet gets another `userInterfaceLevel` as it appears, and
   Microsoft Edge, which had asked for the size classes, closed its menu then (issue 105; `tests/mobile/TraitRegistration.m`).
+- `-registerForTraitChanges:withAction:` is a method on the same four classes and not a forwarded message. Fantastical exchanges it with its
+  own at launch (`class_getInstanceMethod`, `class_replaceMethod`). With no original, both selectors led to its replacement, which called
+  itself until the stack ran out.
+- `traitCollectionByReplacingNSIntegerValue:forTrait:` and `traitCollectionByReplacingCGFloatValue:forTrait:` return a copy with that trait
+  changed, and the receiver itself when iOS 16 cannot hold that trait (`TraitMutations.m`, `tests/mobile/TraitReplacement.m`). Forwarded, they
+  answered nil, and UIKit raises an exception when a color is resolved without a trait collection (Fantastical, in the first view it shows).
+  A mutation block that sets a system trait by its class reaches the collection in the same way.
 - The stand-in rule for weak imports is looser for Swift names: a Swift function's slot that is loaded directly
   (passed along or called through a pointer) is as safe to answer with zero as a stub-only one, because Swift code
   never tests an import for existence. C functions keep the stub-only rule. (Brave crashed calling `UIShape.inset(by:)`.)
