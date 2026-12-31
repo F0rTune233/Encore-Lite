@@ -4,6 +4,10 @@ _$s7SwiftUI19SeparatorShapeStyleVACycfC
 _$s7SwiftUI19SeparatorShapeStyleVMa
 _$s7SwiftUI19SeparatorShapeStyleVMn
 _$s7SwiftUI19SeparatorShapeStyleVN
+_CGImageSourceCreateWithData
+_CGImageSourceCreateWithDataProvider
+_CGImageSourceCreateWithURL
+_CGImageSourceUpdateData
 _sqlite3_exec
 _sqlite3_prepare
 _sqlite3_prepare_v2

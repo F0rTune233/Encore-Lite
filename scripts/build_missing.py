@@ -275,6 +275,7 @@ def compile_objects(work, modern=False, ios15=False):
             c('../older15/runtime/CodingKeys15.c', cdesk, False)
             c('../older15/runtime/TaskMemory15.c', cdesk, False)
             c('../older15/runtime/CastNote.c', cdesk, False)
+            c('../older15/photos/Avif15.m', ccat + ['-I', str(ROOT / 'build/avif/out/include')])        # linked in build_local_compat.py
             c('../older15/frameworks/PathShapes15.c', cdesk, False)
             for source in ('EditMenu15.m', 'Classes15.m', 'Methods15.m'):
                 c('../older15/uikit/' + source)
@@ -325,6 +326,7 @@ def compile_objects(work, modern=False, ios15=False):
             # iOS 26, most of it written for iOS 17 first: glass, corners, and the analysis of speech.
             compat = ROOT / 'tweak/ios17/compat'
             sw('EncoreGlass', [compat / 'Glass17.swift', compat / 'Text26.swift', 'swiftui/Corners26.swift'], 'glass.o', 'SwiftUI', extra=checks_off + noauto + ['-suppress-warnings', '-enable-experimental-feature', 'ModuleSelector'])
+            sw('EncoreTextDirection', [compat / 'TextDirection17.swift'], 'text-direction.o', 'SwiftUI', extra=checks_off + noauto + ['-suppress-warnings', '-enable-experimental-feature', 'ModuleSelector'])
             sw('EncoreLineHeight', [compat / 'LineHeight26.swift'], 'line-height.o', 'CoreText', extra=checks_off + noauto + ['-suppress-warnings', '-enable-experimental-feature', 'ModuleSelector'])
             for name, source, abi in (('EncoreRoles26', 'swiftui/Roles26.swift', None), ('EncoreCorners', 'uikit/Corners26.swift', 'UIKit'),
                                       ('EncoreSpeech', 'frameworks/Speech26.swift', 'Speech'), ('EncoreIntents26', 'frameworks/Intents26.swift', 'AppIntents'),
