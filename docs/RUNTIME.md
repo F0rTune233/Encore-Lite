@@ -819,6 +819,23 @@ In the patcher:
 - **Colors of an app's own style.** `Color(_: some ShapeStyle)` (iOS 17) made `.primary` of everything but a `Color`, from a time when the library had no `Color.Resolved`. Apps define their palette as styles
   that look at light and dark: Pickle was black on black (issues 171 and 214). `MobileColor.swift` asks the style now, and gives equal styles the same color.
 
+## What 0.6.11 adds, from the reports after 0.6.10
+
+- **iOS 16: a `UIHostingConfiguration` outside of a list** (`HostingContentSize.m`). Its view gives Auto Layout its size once; when the SwiftUI content changes later, iOS 17 has Auto Layout ask again and iOS 16 does not.
+  Duolingo's Start button measures the view around it, was 0 points wide when it was first asked, and stayed that way: a lesson could not be started (issue 336). The size is now compared after each layout and once more
+  a moment later. The class of these views is `UIHostingContentView`, which `HostingNudge.m` did not look for either: changes of an `@Observable` model reach them now.
+- **iOS 15: AVIF pictures** (`Avif15.m`, libavif and dav1d, built by `scripts/build_avif.sh`). iOS 15's ImageIO does not know the format, and YouTube's previews are made of it (issue 314). The picture is decoded and
+  handed on as a TIFF. `scripts/test_avif.sh` compares with Apple's decoder on the Mac, and runs on a phone too.
+- **`handlesGameControllerEvents`, `GCEventInteraction`** (iOS 18) for iOS 15 to 17 (Madeira, issue 343). Older versions always report a controller's events to the app, so the view is only passed on.
+- **Trait methods** that were only forwarded: `registerForTraitChanges:withAction:` and the ones that replace a trait (pull request 333 by guacforlife; Fantastical).
+- **From pull request 223 by boy00720:** `Observations.Iterator.next()`, `Spring.update` on iOS 17.0 to 17.3 (Apple's forgets the start value), taps through views that only measure something, and getters of
+  `UIUpdateInfo` and the tab bar.
+- **`writingDirection(strategy:)`** of iOS 26 now also for iOS 15 and 16.
+- **SpringBoard:** opens apps that `encore-patch` signed also where AppSync Unified does not do it (commit from pull request 239 by shinanyan; issue 296). Only apps in its own list, by path.
+- **Not solved: an endless layout** on iOS 16 when a page is pushed (3x3, issue 45) or right at the start (Apartments). SwiftUI hands its environment to child controllers inside the `UITraitCollection`, and a
+  `NavigationStack` puts a counter into it that rises each time its root is made anew. `UIHostingView.updateEnvironment()` then writes an environment that is compared by its pointer only, so each pass starts the
+  next. Answering "nothing changed" for a difference in that counter alone does not end it, nor does a constant `dismiss`.
+
 ## What 0.6.10 adds, from the reports after 0.6.9
 
 - **iOS 15: `Dictionary.encode(to:)`** is given its key's `Hashable` table in x5, and the system's own function does not use it. Its only caller there leaves x5 as it was, so 0.6.9's replacement built the
