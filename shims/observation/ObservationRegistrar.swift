@@ -8,6 +8,7 @@ import Dispatch
 @_silgen_name("encoreReaderIsShown") private func isShown(_ reader: UInt64) -> Bool
 
 @_silgen_name("encoreReaderIsRepresentable") private func isRepresentable(_ reader: UInt64) -> Bool
+@_silgen_name("encoreReaderIsContainer") private func isContainer(_ reader: UInt64) -> Bool
 
 // UIKit representables (main thread only). SwiftUI does not run updateUIView again because an attribute was invalidated, so as a
 // reader of the graph a representable never answered: it was refreshed four times and then the content of the window was made
@@ -478,7 +479,15 @@ public struct ObservationRegistrar: Sendable {
       }
     } else if reader != 0 {
       let new = extent.readers.withCriticalRegion { $0[keyPath, default: []].insert(reader).inserted }
-      if new, representables[reader] == nil, isRepresentable(reader) { representables[reader] = .some(nil) }
+      if new, representables[reader] == nil {
+        if isRepresentable(reader) {
+          representables[reader] = .some(nil)
+        } else if isContainer(reader) {
+          extent.readers.withCriticalRegion { readers in
+            if readers[keyPath]?.remove(reader) != nil, readers[keyPath]!.isEmpty { readers.removeValue(forKey: keyPath) }
+          }
+        }
+      }
       if awaitingViews.withCriticalRegion({ $0[reader] != nil }) {
         let whole = isBody(reader)
         awaitingViews.withCriticalRegion { waiting in
