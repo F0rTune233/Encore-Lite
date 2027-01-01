@@ -19,6 +19,7 @@
 #import "../Localization.h"
 #import "../AppleApps.h"
 #import "../Capabilities.h"
+#import "../FairPlayCredentials.h"
 #import "../PatchedApps.h"
 #import "../../shims/common/SystemVersion.h"
 #import <CommonCrypto/CommonDigest.h>
@@ -51,6 +52,7 @@
 #include <thread>
 
 #include "codepages.h"
+#include "fairplay_offline.h"
 #include "ipa.h"
 #include "metallib.h"
 #include "processor.h"
@@ -1508,9 +1510,74 @@ static bool storeAccountFor(const App &a, StoreAccount &out) {
     return out.token.length && out.storefront.length;
 }
 
+static NSString *fairplayAppleIDForAppPath(NSString *appPath) {
+    NSDictionary *metadata = [NSDictionary dictionaryWithContentsOfFile:
+        [appPath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"iTunesMetadata.plist"]];
+    if (![metadata isKindOfClass:NSDictionary.class]) return nil;
+    for (NSString *key in @[@"appleId", @"apple-id", @"userName", @"downloader-id"]) {
+        NSString *value = text(metadata[key]);
+        if (value.length) return value;
+    }
+    return nil;
+}
+
+static void appendDecryptLog(NSString *log, NSString *line) {
+    if (!log.length) return;
+    int fd = open(log.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    NSString *entry = [line hasSuffix:@"\n"] ? line : [line stringByAppendingString:@"\n"];
+    NSData *data = [entry dataUsingEncoding:NSUTF8StringEncoding];
+    if (data.length) (void)write(fd, data.bytes, data.length);
+    close(fd);
+}
+
 static const int kNoSession = 90;
-// Decrypt a v5 (iOS 26/27) app on-device with hermes, into `work` (producing work/<app>).
+// Decrypt a v5 (iOS 26/27) app on-device into `work` (producing work/<app>).
+// Tries saved 16-byte FairPlay credentials natively offline first (skipping hermes),
+// then falls back to hermes if none is saved or none matches.
 static int decryptV5(const App &a, NSString *work, NSString *log) {
+    NSArray<NSDictionary *> *credentials = ELFairPlayOrderedCredentials(fairplayAppleIDForAppPath(a.path));
+    if (credentials.count) {
+        NSString *copy = [work stringByAppendingPathComponent:a.path.lastPathComponent];
+        NSString *failure = nil;
+        for (NSDictionary *entry in credentials) {
+            NSData *credential = ELFairPlayCredentialData(entry[@"credential"]);
+            if (credential.length != 16) continue;
+            remove(copy);
+            if (copyfile(a.path.fileSystemRepresentation, copy.fileSystemRepresentation, nullptr,
+                         COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_CLONE)) {
+                failure = [NSString stringWithFormat:@"cannot copy the app: %s", strerror(errno)];
+                remove(copy);
+                break;
+            }
+            int binaries = 0, pages = 0; NSString *why = nil;
+            NSString *mainBin = [copy stringByAppendingPathComponent:a.executable];
+            if (encore_fairplay_decrypt_bundle(copy, credential, &binaries, &pages, &why)) {
+                const bool mainThin = looksLikeMacho(mainBin), mainFat = !mainThin && isUniversal(mainBin);
+                bool plain = false;
+                if (mainThin || mainFat) {
+                    Bytes d = readFile(mainBin);
+                    plain = !encore_is_encrypted(mainFat ? arm64Part(d) : d);
+                }
+                if (plain) {
+                    NSString *label = text(entry[@"label"]), *owner = text(entry[@"appleID"]);
+                    NSString *tag = label.length || owner.length
+                        ? [NSString stringWithFormat:@" (%@%@%@)", label, label.length && owner.length ? @", " : @"", owner] : @"";
+                    NSString *note = [NSString stringWithFormat:@"FairPlay offline decrypted %d binaries, %d pages%@ (skipping hermes)",
+                                      binaries, pages, tag];
+                    say(@"  %@", note);
+                    appendDecryptLog(log, note);
+                    return 0;
+                }
+            }
+            failure = why.length ? why : @"its program is still encrypted";
+            remove(copy);
+        }
+        NSString *fallback = [NSString stringWithFormat:@"FairPlay offline decryption did not succeed (%@); falling back to hermes",
+                              failure ?: @"no usable credential"];
+        say(@"  %@", fallback);
+        appendDecryptLog(log, fallback);
+    }
     StoreAccount account;
     if (!storeAccountFor(a, account)) return kNoSession;
     // hermes keeps in HOME what it made for this account, which takes minutes to make. launchd gives its jobs none, and the control app and
@@ -2120,7 +2187,7 @@ static NSString *separately(const App &a, NSString *what) {
 static void separately(const App &a, bool update, bool settle) { separately(a, update ? @"update" : settle ? @"settle" : @"patch"); }
 // Whether an update has to start from the App Store's files to bring the app all that this version of the library has.
 static bool gainsFromOriginals(const App &a, const RewriteSettings &settings) {
-    if (a.major >= 26 && !a.decrypted && storeAccounts().empty()) return false;            // they could not be decrypted now, and the patched ones work
+    if (a.major >= 26 && !a.decrypted && storeAccounts().empty() && !ELFairPlayHasCredentials()) return false;            // they could not be decrypted now, and the patched ones work
     for (NSString *rel in filesBelow(a.path)) @autoreleasepool {
         NSString *path = [a.path stringByAppendingPathComponent:rel];
         if (!isEmbedded(rel) && looksLikeMacho(path) && encore_can_replace_stand_ins(readFile(path), settings.compatExports)) return true;

@@ -36,7 +36,7 @@ from ios15 import parts as ios15  # noqa: E402
 from ios16 import parts as ios16  # noqa: E402
 from ios17 import parts as ios17  # noqa: E402
 
-PATCHER = [HERE / 'patcher' / n for n in ('metallib.cpp', 'fixups.cpp', 'processor.cpp', 'rewrite.cpp', 'exports.cpp', 'ipa.cpp', 'main.mm')]
+PATCHER = [HERE / 'patcher' / n for n in ('metallib.cpp', 'fixups.cpp', 'processor.cpp', 'rewrite.cpp', 'exports.cpp', 'ipa.cpp', 'fairplay_offline.mm', 'main.mm')]
 FLAGS = ['-O2', '-Wall', '-Werror', '-Wno-missing-field-initializers', '-framework', 'Foundation', '-framework', 'Security', '-lz']
 SUPPORT = subprocess.check_output(['xcrun', '--show-sdk-path'], text=True).strip() + '/System/iOSSupport/'
 UIKIT = ('-iframework', SUPPORT + 'System/Library/Frameworks', '-isystem', SUPPORT + 'usr/include', '-framework', 'UIKit')

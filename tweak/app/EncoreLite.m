@@ -14,6 +14,7 @@
 // It runs as mobile and changes no app itself. encore-patch says what there is in files (report in patcher/main.mm) and does what this
 #import "../DecryptDayMode.h"
 #import "../Capabilities.h"
+#import "../FairPlayCredentials.h"
 #import "../PatchedApps.h"
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -1184,11 +1185,334 @@ static NSString *dayOf(NSDate *date) { return [date isKindOfClass:NSDate.class] 
 }
 @end
 
+// ---- FairPlay credentials ---------------------------------------------------
+// Lists and manages the 16-byte FairPlay credentials kept in FairPlayCredentials.h's list.
+// encore-patch reads the same file to decrypt iOS 26/27 apps natively offline before falling back to hermes.
+static NSString *const kCredentialsChanged = @"EncoreCredentialsChanged";
+
+static void migrateLegacyCredential(void) {
+    if (ELFairPlayReadCredentialList() == nil) {
+        NSArray<NSDictionary *> *legacy = ELFairPlayLegacyCredentials();
+        if (legacy.count) {
+            NSString *error = nil;
+            if (!ELFairPlayWriteCredentialList(legacy, &error)) NSLog(@"Encore Lite: could not migrate credential.bin: %@", error);
+        }
+    }
+    ELFairPlayUpdateReadyMarker();
+}
+static NSString *fairplayTrimmed(id value) { return [text(value) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]; }
+static NSString *fairplayDisplayName(NSDictionary *entry, NSUInteger index) {
+    NSString *label = fairplayTrimmed(entry[@"label"]);
+    return label.length ? label : [NSString stringWithFormat:EL(@"cred.defaultName"), (unsigned long)(index + 1)];
+}
+// The first four bytes tell two credentials apart without showing a credential that could be used.
+static NSString *fairplayFingerprint(NSData *credential) {
+    const uint8_t *bytes = credential.bytes;
+    if (credential.length != 16 || !bytes) return @"";
+    return [NSString stringWithFormat:@"%02X%02X%02X%02X…", bytes[0], bytes[1], bytes[2], bytes[3]];
+}
+// 32 hex digits (with optional spaces, colons or dashes) or base64 of 16 bytes.
+static NSData *credentialFromText(NSString *input) {
+    if (![input isKindOfClass:NSString.class]) return nil;
+    NSString *trimmed = [input stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!trimmed.length) return nil;
+    NSString *lower = trimmed.lowercaseString;
+    if ([lower hasPrefix:@"0x"]) lower = [lower substringFromIndex:2];
+    NSString *clean = [[lower componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" :-"]] componentsJoinedByString:@""];
+    clean = [clean stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSCharacterSet *hex = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"];
+    if (clean.length == 32 && [clean rangeOfCharacterFromSet:hex.invertedSet].location == NSNotFound) {
+        NSMutableData *out = [NSMutableData dataWithLength:16]; uint8_t *bytes = out.mutableBytes;
+        for (NSUInteger i = 0; i < 16; i++) {
+            unsigned int value = 0; [[NSScanner scannerWithString:[clean substringWithRange:NSMakeRange(i * 2, 2)]] scanHexInt:&value];
+            bytes[i] = (uint8_t)value;
+        }
+        return out;
+    }
+    NSData *decoded = [[NSData alloc] initWithBase64EncodedString:trimmed options:NSDataBase64DecodingIgnoreUnknownCharacters];
+    return decoded.length == 16 ? decoded : nil;
+}
+
+@interface CredentialsController : UITableViewController <UIDocumentPickerDelegate>
+@end
+@implementation CredentialsController {
+    NSArray<NSDictionary *> *_credentials;
+    NSInteger _picking;
+}
+- (instancetype)init {
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) _picking = 0;
+    return self;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.navigationItem.title = EL(@"cred.title");
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reload) name:kCredentialsChanged object:nil];
+    [self reload];
+}
+- (void)reload {
+    NSArray<NSDictionary *> *list = ELFairPlayCredentials();
+    if (!(list == _credentials || [list isEqual:_credentials])) { _credentials = list; [self.tableView reloadData]; }
+}
+- (void)changed {
+    [NSNotificationCenter.defaultCenter postNotificationName:kCredentialsChanged object:nil];
+}
+- (void)tell:(NSString *)title because:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:EL(@"ok") style:UIAlertActionStyleDefault handler:nil]];
+    UIViewController *top = self.navigationController ?: self;
+    [(top.presentedViewController ?: top) presentViewController:alert animated:YES completion:nil];
+}
+- (BOOL)save:(NSArray<NSDictionary *> *)list {
+    NSString *error = nil;
+    if (!ELFairPlayWriteCredentialList(list, &error)) { [self tell:EL(@"error.setting") because:error]; return NO; }
+    return YES;
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)table { return 2; }
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
+    if (section == 0) return MAX((NSInteger)_credentials.count, 1);
+    return 1;
+}
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section { return section == 0 ? UITableViewAutomaticDimension : CGFLOAT_MIN; }
+- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section { return section == 0 ? UITableViewAutomaticDimension : CGFLOAT_MIN; }
+- (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
+    return section == 0 ? [NSString stringWithFormat:EL(@"cred.section"), (unsigned long)_credentials.count] : nil;
+}
+- (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section { return section == 0 ? EL(@"cred.footer") : nil; }
+- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)at {
+    UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"cred"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"cred"];
+    cell.accessoryType = UITableViewCellAccessoryNone; cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    UIListContentConfiguration *content;
+    if (at.section == 0 && !_credentials.count) {
+        content = [UIListContentConfiguration subtitleCellConfiguration];
+        content.text = EL(@"cred.empty");
+        content.secondaryText = EL(@"cred.empty.detail");
+        content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+        content.secondaryTextProperties.numberOfLines = 0;
+    } else if (at.section == 0) {
+        NSDictionary *entry = _credentials[at.row];
+        NSMutableArray<NSString *> *details = [NSMutableArray array];
+        NSString *appleID = fairplayTrimmed(entry[@"appleID"]);
+        if (appleID.length) [details addObject:appleID];
+        NSDate *created = [entry[@"created"] isKindOfClass:NSDate.class] ? entry[@"created"] : nil;
+        if (created) [details addObject:[NSString stringWithFormat:EL(@"cred.created"),
+            [NSDateFormatter localizedStringFromDate:created dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]]];
+        NSString *fingerprint = fairplayFingerprint(ELFairPlayCredentialData(entry[@"credential"]));
+        if (fingerprint.length) [details addObject:[NSString stringWithFormat:EL(@"cred.fingerprint"), fingerprint]];
+        content = [UIListContentConfiguration subtitleCellConfiguration];
+        content.text = fairplayDisplayName(entry, (NSUInteger)at.row);
+        content.secondaryText = [details componentsJoinedByString:@" · "];
+        content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+        content.secondaryTextProperties.numberOfLines = 0;
+        content.image = [UIImage systemImageNamed:@"key.fill"];
+        content.imageProperties.maximumSize = content.imageProperties.reservedLayoutSize = CGSizeMake(28, 28);
+        content.imageProperties.tintColor = self.view.tintColor;
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    } else {
+        content = [UIListContentConfiguration cellConfiguration];
+        content.text = EL(@"cred.add");
+        content.textProperties.color = self.view.tintColor;
+        content.image = [UIImage systemImageNamed:@"plus.circle.fill"];
+        content.imageProperties.tintColor = self.view.tintColor;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    }
+    cell.contentConfiguration = content;
+    return cell;
+}
+- (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)at {
+    [table deselectRowAtIndexPath:at animated:YES];
+    if (at.section == 1) { [self chooseCredentialSource]; return; }
+    if (at.row >= (NSInteger)_credentials.count) return;
+    UITableViewCell *cell = [table cellForRowAtIndexPath:at];
+    const NSInteger row = at.row;
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:fairplayDisplayName(_credentials[row], (NSUInteger)row) message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [sheet addAction:[UIAlertAction actionWithTitle:EL(@"cred.edit") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self editCredentialAt:row]; });
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:EL(@"cred.delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self confirmDeletingCredentialAt:row]; });
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:EL(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = cell; sheet.popoverPresentationController.sourceRect = cell.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)table trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)at {
+    if (at.section != 0 || at.row >= (NSInteger)_credentials.count) return nil;
+    const NSInteger row = at.row;
+    UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:EL(@"cred.delete")
+        handler:^(UIContextualAction *action, UIView *source, void (^done)(BOOL)) {
+            done(NO);
+            dispatch_async(dispatch_get_main_queue(), ^{ [self confirmDeletingCredentialAt:row]; });
+        }];
+    remove.image = [UIImage systemImageNamed:@"trash"];
+    UISwipeActionsConfiguration *configuration = [UISwipeActionsConfiguration configurationWithActions:@[remove]];
+    configuration.performsFirstActionWithFullSwipe = NO;
+    return configuration;
+}
+- (void)editCredentialAt:(NSInteger)row {
+    if (row < 0 || row >= (NSInteger)_credentials.count) return;
+    NSDictionary *entry = _credentials[row];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:EL(@"cred.edit.title") message:EL(@"cred.edit.message") preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = EL(@"cred.label.placeholder");
+        field.text = text(entry[@"label"]);
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = EL(@"cred.appleid.placeholder");
+        field.text = text(entry[@"appleID"]);
+        field.keyboardType = UIKeyboardTypeEmailAddress;
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:EL(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:EL(@"cred.save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        NSString *label = alert.textFields[0].text, *appleID = alert.textFields[1].text;
+        dispatch_async(dispatch_get_main_queue(), ^{ [self updateCredentialAt:row label:label appleID:appleID]; });
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)updateCredentialAt:(NSInteger)row label:(NSString *)label appleID:(NSString *)appleID {
+    if (row < 0 || row >= (NSInteger)_credentials.count) return;
+    NSMutableArray<NSDictionary *> *list = [_credentials mutableCopy];
+    NSMutableDictionary *entry = [list[row] mutableCopy];
+    entry[@"label"] = fairplayTrimmed(label); entry[@"appleID"] = fairplayTrimmed(appleID);
+    list[row] = entry;
+    if (![self save:list]) return;
+    [self reload];
+    [self changed];
+}
+- (void)confirmDeletingCredentialAt:(NSInteger)row {
+    if (row < 0 || row >= (NSInteger)_credentials.count) return;
+    NSString *name = fairplayDisplayName(_credentials[row], (NSUInteger)row);
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:EL(@"cred.delete.title") message:[NSString stringWithFormat:EL(@"cred.delete.message"), name] preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:EL(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:EL(@"cred.delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self deleteCredentialAt:row]; });
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)deleteCredentialAt:(NSInteger)row {
+    if (row < 0 || row >= (NSInteger)_credentials.count) return;
+    NSMutableArray<NSDictionary *> *list = [_credentials mutableCopy];
+    [list removeObjectAtIndex:row];
+    if (![self save:list]) return;
+    // An existing empty list is authoritative: earlier credential.bin copies stay hidden.
+    [self reload];
+    [self changed];
+}
+- (void)chooseCredentialSource {
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:EL(@"cred.add") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [sheet addAction:[UIAlertAction actionWithTitle:EL(@"cred.add.paste") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self promptPaste]; });
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:EL(@"cred.add.file") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self pickCredentialFile]; });
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:EL(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = self.view;
+    sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+- (void)promptPaste {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:EL(@"cred.add.paste") message:EL(@"cred.paste.message") preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = EL(@"cred.paste.placeholder");
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.secureTextEntry = YES;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        NSString *clip = UIPasteboard.generalPasteboard.string;
+        if (credentialFromText(clip)) field.text = clip;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:EL(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:EL(@"cred.next") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        NSData *data = credentialFromText(alert.textFields.firstObject.text);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!data) { [self tell:EL(@"cred.invalid.title") because:EL(@"cred.invalid.message")]; return; }
+            [self promptDetailsForCredential:data];
+        });
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)pickCredentialFile {
+    _picking = 1;
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData] asCopy:YES];
+    picker.delegate = self; picker.allowsMultipleSelection = NO;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject; const NSInteger kind = _picking; _picking = 0;
+    if (!url || kind != 1) return;
+    BOOL scoped = [url startAccessingSecurityScopedResource];
+    NSData *raw = [NSData dataWithContentsOfURL:url];
+    if (scoped) [url stopAccessingSecurityScopedResource];
+    // A raw 16-byte file, or text with 32 hex characters (or Base64 of 16 bytes).
+    NSData *data = raw.length == 16 ? raw : (raw.length && raw.length < 512 ? credentialFromText([[NSString alloc] initWithData:raw encoding:NSUTF8StringEncoding]) : nil);
+    if (!data) { [self tell:EL(@"cred.invalid.title") because:EL(@"cred.invalid.message")]; return; }
+    dispatch_async(dispatch_get_main_queue(), ^{ [self promptDetailsForCredential:data]; });
+}
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller { _picking = 0; }
+- (void)promptDetailsForCredential:(NSData *)data {
+    NSData *credential = ELFairPlayCredentialData(data);
+    if (!credential) { [self tell:EL(@"cred.invalid.title") because:EL(@"cred.invalid.message")]; return; }
+    __block NSUInteger existing = NSNotFound;
+    [_credentials enumerateObjectsUsingBlock:^(NSDictionary *entry, NSUInteger index, BOOL *stop) {
+        if ([ELFairPlayCredentialData(entry[@"credential"]) isEqualToData:credential]) { existing = index; *stop = YES; }
+    }];
+    NSDictionary *old = existing != NSNotFound ? _credentials[existing] : nil;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:EL(@"cred.add.details.title")
+        message:old ? EL(@"cred.add.details.duplicate") : EL(@"cred.add.details") preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = EL(@"cred.label.placeholder");
+        field.text = old ? text(old[@"label"]) : @"";
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = EL(@"cred.appleid.placeholder");
+        field.text = old ? text(old[@"appleID"]) : @"";
+        field.keyboardType = UIKeyboardTypeEmailAddress;
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:EL(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:EL(@"cred.save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        NSString *label = alert.textFields[0].text, *appleID = alert.textFields[1].text;
+        dispatch_async(dispatch_get_main_queue(), ^{ [self addCredential:credential label:label appleID:appleID]; });
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)addCredential:(NSData *)credential label:(NSString *)label appleID:(NSString *)appleID {
+    NSData *data = ELFairPlayCredentialData(credential);
+    if (!data) return;
+    NSMutableArray<NSDictionary *> *list = [ELFairPlayCredentials() mutableCopy];
+    __block NSUInteger existing = NSNotFound;
+    [list enumerateObjectsUsingBlock:^(NSDictionary *entry, NSUInteger index, BOOL *stop) {
+        if ([ELFairPlayCredentialData(entry[@"credential"]) isEqualToData:data]) { existing = index; *stop = YES; }
+    }];
+    if (existing != NSNotFound) {
+        // The same 16 bytes: keep one entry, with the name and Apple ID just entered.
+        NSMutableDictionary *entry = [list[existing] mutableCopy];
+        entry[@"label"] = fairplayTrimmed(label); entry[@"appleID"] = fairplayTrimmed(appleID);
+        list[existing] = entry;
+    } else {
+        [list addObject:@{@"id": NSUUID.UUID.UUIDString, @"label": fairplayTrimmed(label), @"appleID": fairplayTrimmed(appleID),
+                          @"credential": data, @"created": NSDate.date}];
+    }
+    if (![self save:list]) return;
+    [self reload];
+    [self changed];
+}
+@end
+
 typedef NS_ENUM(NSInteger, Tab) { TabApps, TabTroubleshooting, TabSettings };
-enum { SectionOff, SectionFile, SectionNewer, SectionUpdateAll, SectionApps, SectionSwitch, SectionDecryptDay, SectionUpdates, SectionHide, SectionFiles, SectionLogs };
+enum { SectionOff, SectionFile, SectionNewer, SectionUpdateAll, SectionApps, SectionSwitch, SectionDecryptDay, SectionCredentials, SectionUpdates, SectionHide, SectionFiles, SectionLogs };
 static NSArray<NSNumber *> *sectionsOf(Tab tab) {
     return tab == TabApps ? @[@(SectionOff), @(SectionFile), @(SectionNewer), @(SectionUpdateAll), @(SectionApps)]
-        : tab == TabSettings ? @[@(SectionSwitch), @(SectionUpdates), @(SectionHide), @(SectionDecryptDay)] : @[@(SectionFiles), @(SectionLogs)];
+        : tab == TabSettings ? @[@(SectionSwitch), @(SectionUpdates), @(SectionHide), @(SectionDecryptDay), @(SectionCredentials)] : @[@(SectionFiles), @(SectionLogs)];
 }
 static NSString *const kShowNative = @"ShowNativeApps";         // in this app's own settings; hidden unless it is set
 static BOOL hidesNative(void) { return ![NSUserDefaults.standardUserDefaults boolForKey:kShowNative]; }
@@ -1257,6 +1581,7 @@ static NSString *const kClear = @"logs";    // a request without an app
     [center addObserver:self selector:@selector(resume) name:UIApplicationDidBecomeActiveNotification object:nil];
     [center addObserver:self selector:@selector(pause) name:UIApplicationWillResignActiveNotification object:nil];
     [center addObserver:self selector:@selector(reload) name:kNewerChanged object:nil];
+    [center addObserver:self selector:@selector(reload) name:kCredentialsChanged object:nil];
     [self resume];
 }
 // Another tab may have changed a setting.
@@ -1534,6 +1859,7 @@ static NSString *const kClear = @"logs";    // a request without an app
         return hint.length ? hint : nil;
     }
     if (section == SectionDecryptDay) return _decryptDay.on ? EL(@"store.downloads.on") : EL(@"store.downloads.off");
+    if (section == SectionCredentials) return EL(@"cred.settings.footer");
     if (section == SectionUpdates) return _updates.on ? EL(@"updates.on")
         : EL(@"updates.off");
     return _switch.on ? EL(@"store.enabled")
@@ -1558,6 +1884,12 @@ static NSString *const kClear = @"logs";    // a request without an app
     } else if (kind == SectionDecryptDay) {
         content.text = EL(@"store.downloads");
         cell.accessoryView = _decryptDay;
+    } else if (kind == SectionCredentials) {
+        content = [UIListContentConfiguration valueCellConfiguration];
+        content.text = EL(@"cred.title");
+        content.secondaryText = [NSString stringWithFormat:@"%lu", (unsigned long)ELFairPlayCredentials().count];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     } else if (kind == SectionFile) {
         content.text = EL(@"import");
         content.textProperties.numberOfLines = 1; content.textProperties.adjustsFontSizeToFitWidth = YES; content.textProperties.minimumScaleFactor = 0.7;
@@ -1633,6 +1965,7 @@ static NSString *const kClear = @"logs";    // a request without an app
     if (kind == SectionFile) [self chooseFile];
     if (kind == SectionOff) self.tabBarController.selectedIndex = TabSettings;
     if (kind == SectionFiles) [self.navigationController pushViewController:at.row == 1 ? [VersionsController new] : [StoredController new] animated:YES];
+    if (kind == SectionCredentials) [self.navigationController pushViewController:[CredentialsController new] animated:YES];
     if (kind == SectionLogs && at.row == 1) [self.navigationController pushViewController:[CrashController new] animated:YES];
     if (kind == SectionLogs && at.row == 2 && !_exporting) [self exportFrom:cell];
     if (kind == SectionLogs && at.row == 3 && !_asked[kClear]) [self confirmClearing];
@@ -1851,6 +2184,7 @@ static NSString *const kClear = @"logs";    // a request without an app
 @end
 @implementation AppDelegate
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+    migrateLegacyCredential();
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     NSArray *names = @[EL(@"tab.apps"), EL(@"troubleshooting"), EL(@"settings")], *images = @[@"square.grid.2x2", @"wrench.and.screwdriver", @"gearshape"];
     NSMutableArray<UIViewController *> *pages = [NSMutableArray array];
